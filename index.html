@@ -1,0 +1,750 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simulador: Estrutura e Função das Proteínas</title>
+  <style>
+    :root{
+      --bg:#f4f7fb; --card:#ffffff; --primary:#0b5f8a; --accent:#7fcdbb; --muted:#6c757d; --danger:#c0392b;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter, "Segoe UI", Tahoma, sans-serif; margin:0; background:var(--bg); color:#222}
+    header{padding:20px; text-align:center}
+    h1{margin:0;color:var(--primary)}
+    .app{max-width:1200px;margin:18px auto;display:grid;grid-template-columns:360px 1fr;gap:18px;padding:0 16px}
+    .panel{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 20px rgba(10,20,30,0.06)}
+    .panel h2{margin-top:0;color:var(--primary)}
+    label{display:block;font-weight:600;margin:8px 0 4px}
+    select,input[type=range],button{width:100%;padding:8px;border-radius:8px;border:1px solid #ddd}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .controls{display:flex;gap:8px;margin-top:8px}
+    .controls button{flex:1}
+    .reset{background:#6c757d;color:#fff;border:none}
+    .primary{background:var(--primary);color:#fff;border:none}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+    /* Visualization area */
+    .viz{display:flex;flex-direction:column;gap:12px}
+    .cell-stage{height:360px;display:flex;align-items:center;justify-content:center;position:relative;perspective:1000px}
+    .cell-3d{width:260px;height:260px;border-radius:50%;background:linear-gradient(135deg,#7fcdbb,#2c7fb8);box-shadow:inset -12px -8px 40px rgba(255,255,255,0.06),0 12px 30px rgba(0,0,0,0.12);transform-style:preserve-3d;transition:all 800ms cubic-bezier(0.25, 0.46, 0.45, 0.94);animation: float 6s ease-in-out infinite;}
+    .cell-3d.denatured{transform:rotateX(30deg) rotateY(20deg) scale(1.12);border-radius:36% 64% 64% 36%/36% 36% 64% 64%;filter:grayscale(.2) saturate(.6);animation: shake 0.5s ease-in-out;}
+    .cell-3d.shrink{transform:scale(.82) rotateY(-12deg);animation: pulse 2s ease-in-out infinite;}
+    .cell-inner{position:absolute;inset:20px;border-radius:50%;background:radial-gradient(circle at 30% 30%, rgba(255,255,255,0.12), transparent 20%),transparent;pointer-events:none;animation: rotate 20s linear infinite;}
+    .protein-label{position:absolute;left:18px;top:18px;background:rgba(255,255,255,0.9);padding:6px 10px;border-radius:8px;font-weight:700;transition:all 0.3s ease;}
+    
+    /* Animações */
+    @keyframes float {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(2deg); }
+    }
+    
+    @keyframes shake {
+      0%, 100% { transform: translateX(0) rotateX(30deg) rotateY(20deg) scale(1.12); }
+      25% { transform: translateX(-5px) rotateX(35deg) rotateY(15deg) scale(1.12); }
+      50% { transform: translateX(5px) rotateX(25deg) rotateY(25deg) scale(1.12); }
+      75% { transform: translateX(-5px) rotateX(35deg) rotateY(15deg) scale(1.12); }
+    }
+    
+    @keyframes pulse {
+      0%, 100% { transform: scale(.82) rotateY(-12deg); }
+      50% { transform: scale(.78) rotateY(-15deg); }
+    }
+    
+    @keyframes rotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Video / recursos */
+    .video-container{position:relative;margin-top:8px;}
+    .video-placeholder{width:100%;height:180px;background:linear-gradient(45deg,#f0f0f0,#e0e0e0);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;transition:all 0.3s ease;border:2px dashed #ccc;}
+    .video-placeholder:hover{background:linear-gradient(45deg,#e8e8e8,#d8d8d8);transform:scale(1.02);border-color:var(--primary);}
+    .video-info{font-size:0.8rem;margin-top:8px;color:var(--muted);text-align:center;}
+
+    /* Quiz modal */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:20px;z-index:1000;animation: fadeIn 0.3s ease;}
+    .modal.open{display:flex;}
+    .modal .box{width:100%;max-width:760px;background:#fff;padding:18px;border-radius:10px;animation: fadeIn 0.4s ease;transform-origin:center;}
+    
+    /* Botões com animação */
+    button{transition:all 0.3s ease;cursor:pointer;}
+    button:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,0.15);}
+    button:active{transform:translateY(0);}
+
+    .question{margin:12px 0;animation: fadeIn 0.5s ease;}
+    .question button{animation: fadeIn 0.6s ease;}
+
+    /* Ranking */
+    .ranking-list{max-height:220px;overflow:auto;padding-right:6px}
+    .rank-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #eee;animation: fadeIn 0.4s ease;}
+    .rank-row:nth-child(odd){background:rgba(0,0,0,0.02);}
+
+    /* Alertas */
+    .alert{position:fixed;top:20px;right:20px;padding:12px 20px;background:var(--primary);color:white;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);z-index:1001;animation:fadeIn 0.3s ease;}
+    .alert.success{background:#27ae60;}
+    .alert.error{background:var(--danger);}
+
+    /* Video player no modal */
+    .video-modal-content{max-width:900px;width:90%;}
+    .video-player-container{position:relative;padding-top:56.25%;background:#000;border-radius:8px;overflow:hidden;}
+    .video-player{position:absolute;top:0;left:0;width:100%;height:100%;border:none;}
+    .video-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;text-align:center;}
+    .video-error{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;text-align:center;background:rgba(0,0,0,0.7);padding:20px;border-radius:8px;}
+
+    /* Video options */
+    .video-options{display:flex;gap:8px;margin-top:12px;}
+    .video-option-btn{flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;background:white;cursor:pointer;transition:all 0.3s ease;}
+    .video-option-btn:hover{background:var(--primary);color:white;}
+    .video-option-btn.active{background:var(--primary);color:white;border-color:var(--primary);}
+
+    /* Quiz styles */
+    .quiz-question{margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #eee;}
+    .quiz-options{display:flex;flex-direction:column;gap:8px;margin-top:12px;}
+    .quiz-option{background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;padding:10px;cursor:pointer;transition:all 0.2s ease;}
+    .quiz-option:hover{background:#e9ecef;}
+    .quiz-option.correct{background:#d4edda;border-color:#c3e6cb;color:#155724;}
+    .quiz-option.incorrect{background:#f8d7da;border-color:#f5c6cb;color:#721c24;}
+    .quiz-feedback{margin-top:12px;padding:10px;border-radius:6px;font-weight:bold;}
+    .quiz-feedback.correct{background:#d4edda;color:#155724;}
+    .quiz-feedback.incorrect{background:#f8d7da;color:#721c24;}
+
+    /* Compare styles */
+    .compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;}
+
+    /* Video links */
+    .video-links{display:flex;flex-direction:column;gap:8px;margin-top:12px;}
+    .video-link{display:flex;align-items:center;gap:8px;padding:10px;background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;cursor:pointer;transition:all 0.2s ease;}
+    .video-link:hover{background:#e9ecef;transform:translateX(4px);}
+    .video-link-number{background:var(--primary);color:white;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:bold;}
+    .video-link-text{flex:1;font-size:0.9rem;}
+
+    /* responsive */
+    @media (max-width:980px){.app{grid-template-columns:1fr;}.cell-stage{height:300px}}
+    @media (max-width:768px){.video-modal-content{width:95%;}.video-options{flex-direction:column;}.compare{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🔬 Simulador — Estrutura e Função das Proteínas</h1>
+    <p class="small">Versão aprimorada: vídeos educativos sobre células e proteínas, simulação 3D, quiz interativo</p>
+  </header>
+
+  <main class="app">
+    <!-- Left column: controls / quiz / ranking -->
+    <section class="panel" aria-labelledby="controls-title">
+      <h2 id="controls-title">Controles & Recursos</h2>
+
+      <label for="proteinSelect">1. Selecione a proteína</label>
+      <select id="proteinSelect" onchange="updateProtein()">
+        <option value="actin">Actina — Estrutural</option>
+        <option value="tubulin">Tubulina — Estrutural</option>
+        <option value="collagen">Colágeno — Estrutural</option>
+        <option value="hemoglobin">Hemoglobina — Transporte</option>
+        <option value="insulin">Insulina — Hormonal</option>
+        <option value="antibody">Anticorpo — Imune</option>
+        <option value="myoglobin">Mioglobina — Transporte</option>
+      </select>
+
+      <label for="mutationSelect">2. Alteração / Mutação</label>
+      <select id="mutationSelect" onchange="previewMutation()">
+        <option value="none">Nenhuma (nativa)</option>
+        <option value="sub">Substituição</option>
+        <option value="ins">Inserção</option>
+        <option value="del">Deleção</option>
+        <option value="misfold">Dobramento incorreto</option>
+      </select>
+
+      <label class="small">3. Experimento Virtual — controles ambientais</label>
+      <div class="small">Temperatura: <span id="tempVal">37</span>°C</div>
+      <input id="tempRange" type="range" min="0" max="100" value="37" oninput="updateEnvironment()">
+      <div class="small">pH: <span id="phVal">7.4</span></div>
+      <input id="phRange" type="range" min="0" max="14" step="0.1" value="7.4" oninput="updateEnvironment()">
+
+      <div style="margin-top:10px" class="controls">
+        <button class="primary" onclick="applyMutation()">Aplicar Alteração</button>
+        <button class="reset" onclick="resetSimulator()">Resetar</button>
+      </div>
+
+      <hr style="margin:12px 0">
+      <div class="grid-2">
+        <button onclick="openQuiz()">Iniciar Quiz</button>
+        <button onclick="openCompare()">Comparar Proteínas</button>
+      </div>
+
+      <section style="margin-top:12px">
+        <h3 style="margin:0 0 6px">Vídeos Educativos</h3>
+        <small class="small">Selecione um vídeo para assistir</small>
+        
+        <div class="video-links">
+          <div class="video-link" onclick="openVideo('1')">
+            <div class="video-link-number">1</div>
+            <div class="video-link-text">Estrutura Geral das Proteínas</div>
+          </div>
+          <div class="video-link" onclick="openVideo('2')">
+            <div class="video-link-number">2</div>
+            <div class="video-link-text">Estruturas Primária → Quaternária</div>
+          </div>
+          <div class="video-link" onclick="openVideo('3')">
+            <div class="video-link-number">3</div>
+            <div class="video-link-text">Estrutura de Proteínas — Professor Dave</div>
+          </div>
+          <div class="video-link" onclick="openVideo('4')">
+            <div class="video-link-number">4</div>
+            <div class="video-link-text">Actina e Microtúbulos (Citoesqueleto)</div>
+          </div>
+          <div class="video-link" onclick="openVideo('5')">
+            <div class="video-link-number">5</div>
+            <div class="video-link-text">Microfilamentos × Microtúbulos × Intermediários</div>
+          </div>
+          <div class="video-link" onclick="openVideo('6')">
+            <div class="video-link-number">6</div>
+            <div class="video-link-text">O que são Proteínas — FuseSchool</div>
+          </div>
+          <div class="video-link" onclick="openVideo('7')">
+            <div class="video-link-number">7</div>
+            <div class="video-link-text">Níveis Estruturais — Resumo Rápido</div>
+          </div>
+          <div class="video-link" onclick="openVideo('8')">
+            <div class="video-link-number">8</div>
+            <div class="video-link-text">Estrutura e Função de Proteínas</div>
+          </div>
+          <div class="video-link" onclick="openVideo('9')">
+            <div class="video-link-number">9</div>
+            <div class="video-link-text">Estrutura de Proteínas: Primária a Quaternária</div>
+          </div>
+          <div class="video-link" onclick="openVideo('10')">
+            <div class="video-link-number">10</div>
+            <div class="video-link-text">Proteínas e Suas Estruturas — Biomoléculas</div>
+          </div>
+        </div>
+      </section>
+
+      <section style="margin-top:12px">
+        <h3 style="margin:6px 0">Ranking (local)</h3>
+        <div class="ranking-list" id="rankingList"></div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <input id="playerName" placeholder="Seu nome" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd">
+          <button onclick="saveScore()">Salvar Pontuação</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- Right column: visualization, info, compare -->
+    <section class="panel viz" aria-labelledby="viz-title">
+      <h2 id="viz-title">Visualização Celular e Molecular</h2>
+
+      <div class="cell-stage" role="img" aria-label="Visualização da célula com proteína">
+        <div id="proteinLabel" class="protein-label">Actina</div>
+        <div id="cell3d" class="cell-3d" tabindex="0">
+          <div class="cell-inner"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3 class="small">Descrição</h3>
+          <div id="proteinInfo" class="small">Actina: Proteína filamentosa...</div>
+        </div>
+        <div class="panel">
+          <h3 class="small">Níveis Estruturais</h3>
+          <div id="structureInfo" class="small">Primário, Secundário, Terciário, Quaternário...</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <h3 class="small">Estudo de Caso</h3>
+        <div id="caseText" class="small">Selecione proteína e alteração para ver caso clínico.</div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <h3 class="small">Comparar (visão rápida)</h3>
+        <div id="quickCompare" class="small">Clique em "Comparar Proteínas" para abrir o painel.</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Compare modal -->
+  <div id="compareModal" class="modal" aria-hidden="true">
+    <div class="box">
+      <h3>Comparar Proteínas</h3>
+      <div style="display:flex;gap:8px;margin:10px 0">
+        <select id="compareA"></select>
+        <select id="compareB"></select>
+      </div>
+      <div class="compare">
+        <div class="card panel">
+          <h4 id="compAName"></h4>
+          <div id="compAInfo" class="small"></div>
+        </div>
+        <div class="card panel">
+          <h4 id="compBName"></h4>
+          <div id="compBInfo" class="small"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
+        <button onclick="closeCompare()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quiz modal -->
+  <div id="quizModal" class="modal" aria-hidden="true">
+    <div class="box">
+      <h3>Quiz de Aprendizagem</h3>
+      <div id="quizContent"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        <button onclick="closeQuiz()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Modal (mantido no DOM, mas não usado pela openVideo atual) -->
+  <div id="videoModal" class="modal" aria-hidden="true">
+    <div class="video-modal-content">
+      <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 id="videoModalTitle" style="margin:0;">Vídeo Educativo</h3>
+          <button onclick="closeVideoModal()" style="background:transparent;border:none;font-size:1.5rem;cursor:pointer;padding:0;width:auto;">×</button>
+        </div>
+        
+        <div class="video-player-container">
+          <iframe 
+            id="videoPlayer"
+            class="video-player"
+            src=""
+            frameborder="0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen>
+          </iframe>
+        </div>
+        
+        <div class="video-info" style="margin-top:12px;">
+          <div id="videoDescription" style="font-weight:bold; margin-bottom:4px;">Assistindo vídeo educativo</div>
+          <div id="videoDetails" class="small">Clique no player para controlar a reprodução</div>
+        </div>
+        
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+          <button onclick="closeVideoModal()">Fechar Vídeo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 🎥 NOVA LISTA DE VÍDEOS FUNCIONAIS — substituídos os links quebrados
+    const videoDatabase = {
+      '1': {
+        url: 'https://www.youtube.com/embed/hok2hyED9go',
+        title: 'Protein Structure and Folding – Amoeba Sisters',
+        description: 'Introdução aos níveis de estrutura das proteínas e como elas se dobram.'
+      },
+      '2': {
+        url: 'https://www.youtube.com/embed/Bsk9hvXDJp8',
+        title: 'Protein Structure – Primary, Secondary, Tertiary & Quaternary',
+        description: 'Aula completa sobre os quatro níveis estruturais das proteínas.'
+      },
+      '3': {
+        url: 'https://www.youtube.com/embed/EweuU2fEgjw',
+        title: 'Protein Structure – Professor Dave Explains',
+        description: 'Explicação clara sobre como a estrutura das proteínas determina sua função.'
+      },
+      '4': {
+        url: 'https://www.youtube.com/embed/TB_swwhEh_g',
+        title: 'Cytoskeleton Structure and Function — Actin, Microtubules',
+        description: 'Vídeo sobre o papel da actina e da tubulina na estrutura celular.'
+      },
+      '5': {
+        url: 'https://www.youtube.com/embed/7XgAzwy2k6o',
+        title: 'Microfilaments vs Microtubules vs Intermediate Filaments',
+        description: 'Comparação entre os principais componentes do citoesqueleto.'
+      },
+      '6': {
+        url: 'https://www.youtube.com/embed/JGZj6DsUZhE',
+        title: 'What Are Proteins – FuseSchool',
+        description: 'Explicação didática sobre o que são proteínas e suas funções nas células.'
+      },
+      '7': {
+        url: 'https://www.youtube.com/embed/PPJ7C3hcnPw',
+        title: 'Protein Structure | Primary | Secondary | Tertiary | Quaternary',
+        description: 'Resumo rápido dos níveis estruturais das proteínas.'
+      },
+      '8': {
+        url: 'https://www.youtube.com/embed/_et34rP_3SM',
+        title: 'Structure And Function Of Proteins – Easy Peasy Learning',
+        description: 'Aula simples e visual sobre estrutura e função das proteínas.'
+      },
+      '9': {
+        url: 'https://www.youtube.com/embed/Qbv5mOgAhVs',
+        title: 'Protein Structure: Primary to Quaternary | Dr. G Bhanu Prakash',
+        description: 'Explicação detalhada das estruturas proteicas e suas classificações.'
+      },
+      '10': {
+        url: 'https://www.youtube.com/embed/piXHivrTT-E',
+        title: 'Proteínas e Suas Estruturas — Biomoléculas',
+        description: 'Aula completa sobre biomoléculas e estrutura das proteínas.'
+      }
+    };
+
+    // ✅ Abre diretamente no YouTube (mantido como você pediu)
+    function openVideo(videoId) {
+      const videoData = videoDatabase[videoId];
+      if (!videoData) {
+        alert('Vídeo não encontrado!');
+        return;
+      }
+      const youtubeUrl = videoData.url.replace('/embed/', '/watch?v=');
+      window.open(youtubeUrl, '_blank', 'noopener');
+    }
+
+    // Dados das proteínas
+    const proteins = {
+      actin: { 
+        name:'Actina', 
+        function:'Estrutural', 
+        info:'Proteína filamentosa que forma microfilamentos essenciais para movimento celular, divisão e manutenção da forma.', 
+        structure:'Forma filamentos helicoidais; níveis secundário/terciário'
+      },
+      tubulin: { 
+        name:'Tubulina', 
+        function:'Estrutural', 
+        info:'Forma microtúbulos; importante para transporte intracelular e divisão celular.', 
+        structure:'Dímeros que polimerizam em microtúbulos; quaternário'
+      },
+      collagen: { 
+        name:'Colágeno', 
+        function:'Estrutural', 
+        info:'Proteína fibrosa da matriz extracelular, fornece resistência aos tecidos; tripla hélice típica.', 
+        structure:'Tripla hélice; terciário/quaternário'
+      },
+      hemoglobin: { 
+        name:'Hemoglobina', 
+        function:'Transporte', 
+        info:'Transporta oxigênio; 4 subunidades com grupo heme.', 
+        structure:'Quaternária (4 subunidades)'
+      },
+      insulin: { 
+        name:'Insulina', 
+        function:'Hormonal', 
+        info:'Hormônio peptídico que regula glicemia; atua em receptores específicos.', 
+        structure:'Peptídeo curto com ligações dissulfeto (terciário)'
+      },
+      antibody: { 
+        name:'Anticorpo', 
+        function:'Imune', 
+        info:'Proteína de reconhecimento específica (imunoglobulina) com regiões variáveis para ligação a antígenos.', 
+        structure:'Estrutura quaternária (cadeias leves e pesadas)'
+      },
+      myoglobin: { 
+        name:'Mioglobina', 
+        function:'Transporte', 
+        info:'Armazena oxigênio em músculos; estrutura terciária similar ao subunidade da hemoglobina.', 
+        structure:'Monômero com estrutura terciária'
+      }
+    };
+
+    const effects = {
+      none:{class:'',text:'Proteína nativa: dobramento e função normais.',case:'Célula saudável.'},
+      sub:{class:'shrink',text:'Substituição: alteração local que pode reduzir função.',case:'Caso clínico associado depende da proteína (ex: anemia falciforme na hemoglobina).'},
+      ins:{class:'denatured',text:'Inserção: possível deslocamento estrutural e instabilidade.',case:'Pode causar perda de função e agregação.'},
+      del:{class:'denatured',text:'Deleção: perda de segmento estrutural, impacto alto.',case:'Exemplos incluem talassemias por deleção.'},
+      misfold:{class:'denatured',text:'Dobramento incorreto: formação de agregados e toxicidade.',case:'Doenças de enovelamento (p. ex. miopatias, neuropatias).'}
+    };
+
+    // Dados do quiz
+    const quizQuestions = [
+      {
+        question: "Qual é a estrutura primária de uma proteína?",
+        options: [
+          "Sequência de aminoácidos",
+          "Dobramento em alfa-hélice",
+          "Estrutura tridimensional completa",
+          "Associação de múltiplas cadeias"
+        ],
+        correct: 0
+      },
+      {
+        question: "Qual proteína é responsável pelo transporte de oxigênio no sangue?",
+        options: [
+          "Actina",
+          "Hemoglobina",
+          "Insulina",
+          "Colágeno"
+        ],
+        correct: 1
+      },
+      {
+        question: "O que acontece quando uma proteína sofre desnaturação?",
+        options: [
+          "Perde sua estrutura tridimensional",
+          "Ganha novas funções",
+          "Aumenta sua atividade enzimática",
+          "Torna-se mais solúvel"
+        ],
+        correct: 0
+      },
+      {
+        question: "Qual destas proteínas tem função estrutural?",
+        options: [
+          "Hemoglobina",
+          "Insulina",
+          "Colágeno",
+          "Anticorpo"
+        ],
+        correct: 2
+      },
+      {
+        question: "O que caracteriza a estrutura quaternária de uma proteína?",
+        options: [
+          "Sequência de aminoácidos",
+          "Dobramento em folhas beta",
+          "Associação de múltiplas cadeias polipeptídicas",
+          "Estrutura tridimensional de uma única cadeia"
+        ],
+        correct: 2
+      }
+    ];
+
+    // Variáveis globais do quiz
+    let currentQuizQuestion = 0;
+    let quizScore = 0;
+
+    // Funções do Quiz
+    function openQuiz() {
+      const modal = document.getElementById('quizModal');
+      const quizContent = document.getElementById('quizContent');
+      currentQuizQuestion = 0;
+      quizScore = 0;
+      loadQuizQuestion();
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden','false');
+    }
+
+    function closeQuiz() {
+      const modal = document.getElementById('quizModal');
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden','true');
+    }
+
+    function loadQuizQuestion() {
+      const quizContent = document.getElementById('quizContent');
+      if (currentQuizQuestion >= quizQuestions.length) {
+        const percentage = Math.round((quizScore / quizQuestions.length) * 100);
+        quizContent.innerHTML = `
+          <h3>Quiz Concluído!</h3>
+          <p>Sua pontuação: ${quizScore} de ${quizQuestions.length} (${percentage}%)</p>
+          <div class="quiz-feedback ${percentage >= 70 ? 'correct' : 'incorrect'}">
+            ${percentage >= 70 ? '🎉 Parabéns! Você foi muito bem!' : '📚 Continue estudando, você pode melhorar!'}
+          </div>
+          <button onclick="openQuiz()" style="margin-top:12px;">Refazer Quiz</button>
+        `;
+        return;
+      }
+      const question = quizQuestions[currentQuizQuestion];
+      let optionsHTML = '';
+      question.options.forEach((option, index) => {
+        optionsHTML += `<div class="quiz-option" onclick="selectAnswer(${index})">${option}</div>`;
+      });
+      quizContent.innerHTML = `
+        <div class="quiz-question">
+          <h4>Pergunta ${currentQuizQuestion + 1} de ${quizQuestions.length}</h4>
+          <p>${question.question}</p>
+        </div>
+        <div class="quiz-options">${optionsHTML}</div>
+        <div id="quizFeedback"></div>
+      `;
+    }
+
+    function selectAnswer(selectedIndex) {
+      const question = quizQuestions[currentQuizQuestion];
+      const feedback = document.getElementById('quizFeedback');
+      const options = document.querySelectorAll('.quiz-option');
+      options.forEach(option => option.style.pointerEvents = 'none');
+      options[question.correct].classList.add('correct');
+      if (selectedIndex !== question.correct) options[selectedIndex].classList.add('incorrect');
+      const isCorrect = selectedIndex === question.correct;
+      if (isCorrect) {
+        quizScore++;
+        feedback.innerHTML = `<div class="quiz-feedback correct">✅ Correto! Resposta certa.</div>`;
+      } else {
+        feedback.innerHTML = `<div class="quiz-feedback incorrect">❌ Incorreto. A resposta certa é: ${question.options[question.correct]}</div>`;
+      }
+      setTimeout(() => { currentQuizQuestion++; loadQuizQuestion(); }, 1800);
+    }
+
+    // Compare functions
+    function openCompare() {
+      const modal = document.getElementById('compareModal');
+      const selectA = document.getElementById('compareA');
+      const selectB = document.getElementById('compareB');
+      selectA.innerHTML = ''; selectB.innerHTML = '';
+      Object.keys(proteins).forEach(key => {
+        const optionA = document.createElement('option');
+        optionA.value = key; optionA.textContent = proteins[key].name; selectA.appendChild(optionA);
+        const optionB = document.createElement('option');
+        optionB.value = key; optionB.textContent = proteins[key].name; selectB.appendChild(optionB);
+      });
+      selectA.value = 'actin'; selectB.value = 'hemoglobin';
+      updateCompare();
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden','false');
+    }
+
+    function closeCompare() {
+      const modal = document.getElementById('compareModal');
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden','true');
+    }
+
+    function updateCompare() {
+      const keyA = document.getElementById('compareA').value;
+      const keyB = document.getElementById('compareB').value;
+      document.getElementById('compAName').textContent = proteins[keyA].name;
+      document.getElementById('compAInfo').innerHTML = `<strong>Função:</strong> ${proteins[keyA].function}<br><strong>Estrutura:</strong> ${proteins[keyA].structure}<br><br>${proteins[keyA].info}`;
+      document.getElementById('compBName').textContent = proteins[keyB].name;
+      document.getElementById('compBInfo').innerHTML = `<strong>Função:</strong> ${proteins[keyB].function}<br><strong>Estrutura:</strong> ${proteins[keyB].structure}<br><br>${proteins[keyB].info}`;
+    }
+
+    // Video modal close (mantido para compatibilidade com código antigo)
+    function closeVideoModal() {
+      const modal = document.getElementById('videoModal');
+      const videoPlayer = document.getElementById('videoPlayer');
+      videoPlayer.src = '';
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden','true');
+    }
+
+    // Alertas
+    function showAlert(message, type = 'success') {
+      const alert = document.createElement('div');
+      alert.className = `alert ${type}`;
+      alert.textContent = message;
+      document.body.appendChild(alert);
+      setTimeout(() => {
+        alert.style.animation = 'fadeIn 0.3s ease reverse';
+        setTimeout(() => alert.remove(), 300);
+      }, 3000);
+    }
+
+    // Simulador principal
+    function updateProtein() {
+      const sel = document.getElementById('proteinSelect').value;
+      const p = proteins[sel];
+      document.getElementById('proteinLabel').textContent = p.name;
+      document.getElementById('proteinInfo').textContent = `${p.name}: ${p.info}`;
+      document.getElementById('structureInfo').textContent = p.structure;
+      resetEffects();
+    }
+
+    function previewMutation() {
+      const mut = document.getElementById('mutationSelect').value;
+      const effect = effects[mut];
+      document.getElementById('caseText').textContent = `Preview: ${effect.text}`;
+    }
+
+    function applyMutation() {
+      const mut = document.getElementById('mutationSelect').value;
+      const effect = effects[mut];
+      const cell = document.getElementById('cell3d');
+      resetEffects();
+      setTimeout(() => {
+        if (effect.class) cell.classList.add(effect.class);
+        document.getElementById('caseText').textContent = effect.case;
+      }, 100);
+      showAlert(`Alteração aplicada: ${effect.text}`, 'success');
+    }
+
+    function updateEnvironment() {
+      const temp = document.getElementById('tempRange').value;
+      const ph = document.getElementById('phRange').value;
+      document.getElementById('tempVal').textContent = temp;
+      document.getElementById('phVal').textContent = ph;
+      const cell = document.getElementById('cell3d');
+      if (temp > 60 || ph < 5 || ph > 9) {
+        cell.classList.add('denatured');
+        showAlert('Condições extremas podem desnaturar proteínas!', 'error');
+      } else {
+        cell.classList.remove('denatured');
+      }
+    }
+
+    function resetSimulator() {
+      document.getElementById('mutationSelect').value = 'none';
+      document.getElementById('tempRange').value = 37;
+      document.getElementById('phRange').value = 7.4;
+      resetEffects();
+      updateEnvironment();
+      updateProtein();
+      showAlert('Simulador resetado para condições normais', 'success');
+    }
+
+    function resetEffects() {
+      const cell = document.getElementById('cell3d');
+      Object.values(effects).forEach(effect => {
+        if (effect.class) cell.classList.remove(effect.class);
+      });
+    }
+
+    // Ranking (localStorage)
+    function saveScore() {
+      const name = document.getElementById('playerName').value.trim() || 'Anônimo';
+      const score = quizScore;
+      if (score === 0) {
+        showAlert('Complete o quiz primeiro para salvar sua pontuação!', 'error');
+        return;
+      }
+      const ranking = JSON.parse(localStorage.getItem('proteinRanking')) || [];
+      ranking.push({ name, score, date: new Date().toLocaleDateString() });
+      ranking.sort((a, b) => b.score - a.score);
+      const top10 = ranking.slice(0, 10);
+      localStorage.setItem('proteinRanking', JSON.stringify(top10));
+      updateRanking();
+      showAlert(`Pontuação de ${name} salva: ${score}/${quizQuestions.length}`, 'success');
+    }
+
+    function updateRanking() {
+      const rankingList = document.getElementById('rankingList');
+      const ranking = JSON.parse(localStorage.getItem('proteinRanking')) || [];
+      if (ranking.length === 0) {
+        rankingList.innerHTML = '<div class="small">Nenhuma pontuação salva ainda.</div>';
+        return;
+      }
+      let html = '';
+      ranking.forEach((entry, index) => {
+        html += `
+          <div class="rank-row">
+            <div>${index + 1}. ${entry.name}</div>
+            <div>${entry.score}/${quizQuestions.length}</div>
+          </div>
+        `;
+      });
+      rankingList.innerHTML = html;
+    }
+
+    // Inicialização
+    document.addEventListener('DOMContentLoaded', function() {
+      updateProtein();
+      updateRanking();
+      
+      // Listeners compare
+      document.getElementById('compareA').addEventListener('change', updateCompare);
+      document.getElementById('compareB').addEventListener('change', updateCompare);
+    });
+
+    // Fechar modais com ESC
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeVideoModal();
+        closeQuiz();
+        closeCompare();
+      }
+    });
+  </script>
+</body>
+</html>
